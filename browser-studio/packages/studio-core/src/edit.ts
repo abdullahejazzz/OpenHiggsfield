@@ -2,6 +2,9 @@
 import type { Clip, Edit, TransitionKind } from './library.ts';
 import { newId } from './store.ts';
 export const MIN = 0.2; const round = (v: number) => Math.round(v * 1000) / 1000;
+// Browser media durations may include fractions of a millisecond. Never
+// round the available overlap up past the source or an adjacent transition.
+const available = (seconds: number) => Math.max(0, Math.floor(seconds * 1000 + 1e-9) / 1000);
 const overlap = (c?: Clip) => c?.transition?.length ?? 0;
 /** A transition belongs to an ordered pair. Consume the tail and head once.
  * On a trim the earlier overlap has priority, so three pictures never play at once. */
@@ -9,7 +12,7 @@ export function pack(clips: Clip[]): Clip[] {
   let at = 0; let incoming = 0;
   return clips.map(({ transition, ...clip }, i) => {
     const next = clips[i + 1]; const c: Clip = { ...clip, start: round(at) };
-    const length = transition && next?.id === transition.to ? round(Math.min(transition.length, c.length - incoming, next.length)) : 0;
+    const length = transition && next?.id === transition.to ? Math.min(round(transition.length), available(c.length - incoming), available(next.length)) : 0;
     if (transition && length > 0) c.transition = { ...transition, length };
     incoming = overlap(c); at += c.length - incoming;
     return c;
@@ -17,7 +20,7 @@ export function pack(clips: Clip[]): Clip[] {
 }
 export function transitionLimit(e: Edit, i: number) {
   const a = e.clips[i]; const b = e.clips[i + 1];
-  return a && b ? Math.max(0, round(Math.min(a.length - overlap(e.clips[i - 1]), b.length - overlap(b)))) : 0;
+  return a && b ? available(Math.min(a.length - overlap(e.clips[i - 1]), b.length - overlap(b))) : 0;
 }
 export function setTransition(e: Edit, i: number, kind?: TransitionKind, length = 0.5): Edit {
   const a = e.clips[i]; const b = e.clips[i + 1]; if (!a || !b) return e;
