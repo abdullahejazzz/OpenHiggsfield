@@ -74,7 +74,15 @@ export function splitAt(e: Edit, id: string, seconds: number): Edit {
   const clips = cut(e.clips);
   // A split creates two independent pictures. Keep the original cue intact across the cut.
   const divided = clips.length !== e.clips.length;
-  const sounds = cut(e.sounds).map(c => divided && c.follow?.shotId === id ? { ...c, follow: undefined } : c);
+  const sounds = cut(e.sounds).map(c => {
+    if (!divided || c.follow?.shotId !== id) return c;
+    if (c.length > 0) return { ...c, follow: undefined };
+    // A delayed cue beyond the trim has no playable range to detach.
+    // Keep it on the tail so extending that picture can bring it back.
+    const first = clips.findIndex(clip => clip.id === id);
+    const delay = Math.max(0, round(c.follow.delay - clips[first]!.length));
+    return { ...c, follow: { shotId: clips[first + 1]!.id, delay } };
+  });
   const captions = e.captions?.map(c => divided && c.shotId === id ? { ...c, shotId: undefined } : c);
   return touch({ ...e, clips, sounds, captions });
 }
